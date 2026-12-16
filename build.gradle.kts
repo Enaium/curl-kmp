@@ -5,5 +5,5 @@ plugins {
 
 allprojects {
     group = "cn.enaium.curl"
-    version = "8.23.0.1"
+    version = "1.0.3-fixed.8.24.0"
 }

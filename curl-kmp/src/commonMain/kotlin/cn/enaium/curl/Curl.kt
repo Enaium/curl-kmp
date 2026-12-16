@@ -62,10 +62,10 @@ object CurlGlobalInit {
  * A libcurl easy handle.
  *
  * The handle is owned by the underlying libcurl instance; call [close] (or
- * [Curl.cleanup] via [AutoCloseable.use]) to release it.
+ * use it with [AutoCloseable.use]) to release it.
  */
 interface CurlEasy : AutoCloseable {
-    /** The URL to fetch (e.g. "https://example.com"). */
+    /** The URL to fetch (e.g. "https://example.com"); null clears the URL. */
     var url: String?
 
     /**
@@ -77,7 +77,7 @@ interface CurlEasy : AutoCloseable {
     /** Called with each received header chunk (including the trailing CRLF). */
     var headerFunction: ((ByteArray) -> Unit)?
 
-    /** The bytes to send as the request body (POST). */
+    /** The bytes to send as the request body; null resets to GET, including an empty array sends POST. */
     var postFields: ByteArray?
 
     /** HTTP headers to send, each as "Name: value". */
@@ -130,16 +130,16 @@ interface CurlEasy : AutoCloseable {
  */
 expect object Curl {
     /**
-     * Initializes libcurl globally. Call once before creating handles (or
-     * rely on [easyInit], which initializes with [CurlGlobalInit.DEFAULT]
-     * automatically). Must be paired with [globalCleanup].
+     * Initializes libcurl globally. Call once before creating handles. Libcurl
+     * also performs lazy initialization from [easyInit] when needed. Pair this
+     * call with [globalCleanup] after all handles are closed.
      */
     fun globalInit(flags: Int = CurlGlobalInit.DEFAULT): CurlCode
 
     /** Releases libcurl's global state (only after all handles are closed). */
     fun globalCleanup()
 
-    /** libcurl version string (e.g. "libcurl/8.22.0"). */
+    /** libcurl version string (e.g. "libcurl/8.24.0"). */
     fun version(): String
 
     /** Human-readable description of a [CurlCode]. */

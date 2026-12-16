@@ -33,19 +33,17 @@ import platform.posix.size_t
 // =========================================================================
 
 /**
- * Callbacks are dispatched through a global map keyed by the CURL* address:
- * the C write/header callbacks receive the handle pointer as userdata, and
- * look the Kotlin instance up here. Single-threaded usage (the callbacks only
- * fire from the thread that called [perform]) so a plain map is enough.
+ * The callback userdata is a StableRef owned by each NativeCurlEasy. Using the
+ * stable reference directly avoids a process-global mutable map and keeps
+ * concurrent transfers on different handles independent.
  */
-private val nativeEasies = mutableMapOf<Long, NativeCurlEasy>()
 
 // size_t is 32-bit on 32-bit Android (UInt) and 64-bit elsewhere (ULong);
 // use the platform typealias so the callback matches curl_write_callback on
 // every target.
 private val nativeWriteCallback: curl_write_callback = staticCFunction {
         ptr: CPointer<ByteVar>?, size: size_t, nmemb: size_t, userdata: COpaquePointer? ->
-    val easy = userdata?.rawValue?.toLong()?.let { nativeEasies[it] }
+    val easy = userdata?.asStableRef<NativeCurlEasy>()?.get()
     if (easy != null && ptr != null) {
         val bytes = ptr.readBytes((size * nmemb).toInt())
         easy.writeFunction?.invoke(bytes)
@@ -55,7 +53,7 @@ private val nativeWriteCallback: curl_write_callback = staticCFunction {
 
 private val nativeHeaderCallback: curl_write_callback = staticCFunction {
         ptr: CPointer<ByteVar>?, size: size_t, nmemb: size_t, userdata: COpaquePointer? ->
-    val easy = userdata?.rawValue?.toLong()?.let { nativeEasies[it] }
+    val easy = userdata?.asStableRef<NativeCurlEasy>()?.get()
     if (easy != null && ptr != null) {
         val bytes = ptr.readBytes((size * nmemb).toInt())
         easy.headerFunction?.invoke(bytes)
@@ -70,6 +68,7 @@ internal class NativeCurlEasy internal constructor(raw: COpaquePointer?) : CurlE
     // CURLOPT_POSTFIELDS references the buffer; keep it pinned until the
     // handle closes or the fields are replaced.
     private var pinnedPostFields: Pinned<ByteArray>? = null
+    internal var callbackRef: StableRef<NativeCurlEasy>? = null
     private var closed = false
 
     private fun check(): COpaquePointer =
@@ -92,6 +91,11 @@ internal class NativeCurlEasy internal constructor(raw: COpaquePointer?) : CurlE
             pinnedPostFields = null
             if (value == null) {
                 checkCode(curl_kmp_easy_setopt_postfields(check(), null, 0L))
+            } else if (value.isEmpty()) {
+                // A non-null empty ByteArray is an empty POST body, not a
+                // request-method reset. The helper uses a static empty string
+                // as a valid non-null CURLOPT_POSTFIELDS buffer.
+                checkCode(curl_kmp_easy_setopt_empty_post(check()))
             } else {
                 val pinned = value.pin()
                 pinnedPostFields = pinned
@@ -187,9 +191,10 @@ internal class NativeCurlEasy internal constructor(raw: COpaquePointer?) : CurlE
         pinnedPostFields = null
         raw?.let { handle ->
             headerList?.let { curl_slist_free_all(it) }
-            nativeEasies.remove(handle.rawValue.toLong())
             curl_easy_cleanup(handle)
         }
+        callbackRef?.dispose()
+        callbackRef = null
         raw = null
         headerList = null
     }
@@ -215,12 +220,18 @@ actual object Curl {
     actual fun easyInit(): CurlEasy {
         val easy = curl_easy_init() ?: throw IllegalStateException("curl_easy_init failed")
         val wrapped = NativeCurlEasy(easy)
-        nativeEasies[easy.rawValue.toLong()] = wrapped
-        // Register the static callbacks once per handle; the WRITEFUNCTION /
-        // HEADERFUNCTION userdata is the handle pointer itself.
-        checkCode(curl_kmp_easy_setopt_writefunction(easy, nativeWriteCallback, easy))
-        checkCode(curl_kmp_easy_setopt_headerfunction(easy, nativeHeaderCallback, easy))
-        return wrapped
+        wrapped.callbackRef = StableRef.create(wrapped)
+        // Register the static callbacks once per handle. The userdata is the
+        // StableRef pointer owned by the wrapper.
+        val userdata = wrapped.callbackRef!!.asCPointer()
+        try {
+            checkCode(curl_kmp_easy_setopt_writefunction(easy, nativeWriteCallback, userdata))
+            checkCode(curl_kmp_easy_setopt_headerfunction(easy, nativeHeaderCallback, userdata))
+            return wrapped
+        } catch (error: Throwable) {
+            wrapped.close()
+            throw error
+        }
     }
 
     private fun checkCode(code: UInt) {

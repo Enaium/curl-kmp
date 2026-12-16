@@ -45,7 +45,7 @@ internal class JvmCurlEasy internal constructor(handle: Long) : CurlEasy {
     override var url: String? = null
         set(value) {
             field = value
-            checkCode(Jni.easySetUrl(check(), value ?: ""))
+            checkCode(Jni.easySetUrl(check(), value))
         }
 
     override var writeFunction: ((ByteArray) -> Unit)? = null

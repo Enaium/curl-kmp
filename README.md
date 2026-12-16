@@ -41,7 +41,7 @@ and native static library are resolved automatically):
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("cn.enaium.curl:curl-kmp:8.23.0.1")
+            implementation("cn.enaium.curl:curl-kmp:1.0.3-fixed.8.24.0")
         }
     }
 }
@@ -51,7 +51,7 @@ Or via the version catalog (`gradle/libs.versions.toml`):
 
 ```toml
 [versions]
-curl-kmp = "8.23.0.1"
+curl-kmp = "1.0.3-fixed.8.24.0"
 
 [libraries]
 curl-kmp = { module = "cn.enaium.curl:curl-kmp", version.ref = "curl-kmp" }
@@ -70,7 +70,7 @@ import cn.enaium.curl.Curl
 import cn.enaium.curl.CurlCode
 
 fun main() {
-    println("libcurl ${Curl.version()}") // e.g. "libcurl/8.22.0-DEV mbedTLS/3.6.7"
+    println("libcurl ${Curl.version()}") // e.g. "libcurl/8.24.0-DEV mbedTLS/3.6.8"
 
     Curl.easyInit().use { easy ->
         easy.url = "https://example.com"
@@ -156,7 +156,7 @@ The JVM tests run full HTTP round-trips through the JNI bridge against a local `
 ## GitHub Actions
 
 - `.github/workflows/test.yml` — manual trigger: macOS builds all Apple klibs and the `darwin` JNI artifacts and runs JVM + native tests; Linux runs `linuxX64Test`, cross-compiles `linuxArm64`/`mingwX64`, builds the `linux-*` JNI artifacts, and runs the example; Windows builds the `windows-x86_64` JNI artifact natively (MinGW) and runs JVM tests; Android installs the NDK and builds the four `androidNative` klibs.
-- `.github/workflows/publish.yml` — manual workflow that publishes the metadata + JVM + Apple klibs and the `curl-kmp-jni-jvm-darwin-*` artifacts from `macos-14`, the `linuxX64`/`linuxArm64`/`mingwX64` klibs and the `curl-kmp-jni-jvm-linux-*` artifacts from `ubuntu-latest`, `curl-kmp-jni-jvm-windows-x86_64` from `windows-latest` (native MinGW build), and the four `androidNative` klibs from `ubuntu-latest` (with the NDK) to Maven Central.
+- `.github/workflows/publish.yml` — manual workflow that publishes the metadata + JVM + Apple klibs and the `curl-kmp-jni-jvm-darwin-*` artifacts from `macos-latest`, the `linuxX64`/`linuxArm64`/`mingwX64` klibs and the `curl-kmp-jni-jvm-linux-*` artifacts from `ubuntu-latest`, `curl-kmp-jni-jvm-windows-x86_64` from `windows-latest` (native MinGW build), and the four `androidNative` klibs from `ubuntu-latest` (with the NDK) to Maven Central.
 
 Required secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY` (base64 GPG keyring), `SIGNING_KEY_ID`, `SIGNING_PASSWORD`.
 

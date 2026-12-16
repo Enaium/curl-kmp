@@ -127,6 +127,14 @@ class CurlJvmTest {
     }
 
     @Test
+    fun postWithEmptyBodyStillUsesPost() {
+        val body = StringBuilder()
+        fetch("/method", configure = { postFields = byteArrayOf() }, body = body).first.use {
+            assertEquals("method:POST", body.toString())
+        }
+    }
+
+    @Test
     fun postClearsBackToGet() {
         // Setting postFields switches to POST; clearing it must return to GET.
         val postBody = StringBuilder()

@@ -69,6 +69,18 @@ CURLcode curl_kmp_easy_setopt_postfields(CURL *easy, const void *data, int64_t l
     return curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE, (long)len);
 }
 
+CURLcode curl_kmp_easy_setopt_empty_post(CURL *easy) {
+    CURLcode rc = curl_easy_setopt(easy, CURLOPT_POST, 1L);
+    if (rc != CURLE_OK) {
+        return rc;
+    }
+    rc = curl_easy_setopt(easy, CURLOPT_POSTFIELDS, "");
+    if (rc != CURLE_OK) {
+        return rc;
+    }
+    return curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE, 0L);
+}
+
 CURLcode curl_kmp_easy_getinfo_long(CURL *easy, CURLINFO info, int64_t *value) {
     long tmp = 0;
     CURLcode rc = curl_easy_getinfo(easy, info, &tmp);

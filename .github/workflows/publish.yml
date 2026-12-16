@@ -7,7 +7,7 @@ name: Publish
 # coordinates are immutable, so each publication is produced by exactly one
 # runner:
 #
-#   macos-14      -> :curl-kmp metadata + jvm + all Apple target klibs
+#   macos-latest  -> :curl-kmp metadata + jvm + all Apple target klibs
 #                    (macos/ios/tvos, each with the embedded libcurl/mbedTLS
 #                    static library built on this runner) +
 #                    curl-kmp-jni-jvm-darwin-{aarch64,x86_64} artifacts
@@ -24,7 +24,7 @@ name: Publish
 # the per-target klib modules, so all of them must be published before
 # consumers can resolve the artifact.
 #
-# Trigger: run manually via the Actions tab. Version is fixed at 8.23.0.1
+# Trigger: run manually via the Actions tab. Version is fixed at 1.0.3-fixed.8.24.0
 # (build.gradle.kts).
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):

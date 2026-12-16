@@ -50,12 +50,29 @@ foreach(ARCHIVE IN LISTS ARCHIVES)
     if(ARCHIVE STREQUAL "")
         continue()
     endif()
+    if(NOT EXISTS "${ARCHIVE}")
+        message(FATAL_ERROR "Static archive does not exist: ${ARCHIVE}")
+    endif()
     set(DIR "${WORK}/archive${INDEX}")
     file(MAKE_DIRECTORY "${DIR}")
-    execute_process(COMMAND "${AR}" x "${ARCHIVE}" WORKING_DIRECTORY "${DIR}")
+    execute_process(
+        COMMAND "${AR}" x "${ARCHIVE}"
+        WORKING_DIRECTORY "${DIR}"
+        RESULT_VARIABLE EXTRACT_RESULT
+        OUTPUT_VARIABLE EXTRACT_OUTPUT
+        ERROR_VARIABLE EXTRACT_ERROR
+    )
+    if(NOT EXTRACT_RESULT EQUAL 0)
+        message(FATAL_ERROR
+            "Failed to extract ${ARCHIVE} with ${AR}: ${EXTRACT_ERROR}${EXTRACT_OUTPUT}")
+    endif()
     # Apple's ar also extracts the archive's symbol table (__.SYMDEF);
     # collect only object files.
     file(GLOB MEMBERS "${DIR}/*.o" "${DIR}/*.obj")
+    list(LENGTH MEMBERS MEMBER_COUNT)
+    if(MEMBER_COUNT EQUAL 0)
+        message(FATAL_ERROR "Static archive contains no object files: ${ARCHIVE}")
+    endif()
     foreach(MEMBER IN LISTS MEMBERS)
         get_filename_component(NAME "${MEMBER}" NAME)
         set(RENAMED "${DIR}/a${INDEX}_${NAME}")
@@ -68,4 +85,12 @@ endforeach()
 get_filename_component(OUTPUT_DIR "${OUTPUT}" DIRECTORY)
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
-execute_process(COMMAND "${AR}" rcs "${OUTPUT}" ${ALL_OBJECTS})
+execute_process(
+    COMMAND "${AR}" rcs "${OUTPUT}" ${ALL_OBJECTS}
+    RESULT_VARIABLE MERGE_RESULT
+    OUTPUT_VARIABLE MERGE_OUTPUT
+    ERROR_VARIABLE MERGE_ERROR
+)
+if(NOT MERGE_RESULT EQUAL 0)
+    message(FATAL_ERROR "Failed to create ${OUTPUT} with ${AR}: ${MERGE_ERROR}${MERGE_OUTPUT}")
+endif()

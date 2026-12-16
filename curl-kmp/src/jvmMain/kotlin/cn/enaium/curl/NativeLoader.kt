@@ -39,6 +39,31 @@ internal object NativeLoader {
     private const val RESOURCE_BASE = "/cn/enaium/curl/native"
 
     fun load() {
+        // Try the bundled per-OS/arch resource first.
+        val resourceError = try {
+            loadFromResources()
+            null
+        } catch (e: UnsatisfiedLinkError) {
+            e
+        }
+        if (resourceError == null) {
+            return
+        }
+
+        // Fall back to a library supplied via -Djava.library.path, e.g. during
+        // local development or on platforms where the JNI library is packaged
+        // by the application (such as Android jniLibs).
+        try {
+            System.loadLibrary(LIB_NAME)
+        } catch (e: UnsatisfiedLinkError) {
+            throw UnsatisfiedLinkError(
+                "Unable to load $LIB_NAME: ${resourceError.message} " +
+                    "and System.loadLibrary(\"$LIB_NAME\") failed: ${e.message}",
+            )
+        }
+    }
+
+    private fun loadFromResources() {
         val classifier = detectClassifier()
         // Windows DLLs don't use the "lib" prefix (curl_jni.dll), while Unix
         // shared libraries do (libcurl_jni.so/.dylib).

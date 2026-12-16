@@ -96,21 +96,24 @@ static size_t curl_kmp_write_cb(char *ptr, size_t size, size_t nmemb, void *user
     jlong id = reinterpret_cast<jlong>(userdata);
     jsize len = static_cast<jsize>(size * nmemb);
     jbyteArray chunk = env->NewByteArray(len);
-    if (chunk) {
-        env->SetByteArrayRegion(chunk, 0, len, reinterpret_cast<const jbyte *>(ptr));
-        env->CallStaticVoidMethod(g_jni_class, g_on_write, id, chunk);
-        // The Kotlin callback may throw (e.g. the part writer closed by a
-        // concurrent remove/pause). Never let a pending exception leak into
-        // the next JNI call: that is undefined behavior and corrupts the
-        // process heap. Abort the transfer instead so the piece is retried
-        // from the last persisted byte.
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            env->DeleteLocalRef(chunk);
-            return 0;
-        }
-        env->DeleteLocalRef(chunk);
+    if (!chunk) {
+        return 0;
     }
+    env->SetByteArrayRegion(chunk, 0, len, reinterpret_cast<const jbyte *>(ptr));
+    if (env->ExceptionCheck()) {
+        env->DeleteLocalRef(chunk);
+        return 0;
+    }
+    env->CallStaticVoidMethod(g_jni_class, g_on_write, id, chunk);
+    // A callback exception is left pending so the JVM reports the original
+    // exception after the native method returns. Returning zero aborts curl's
+    // transfer and prevents another callback from running with a pending
+    // exception.
+    if (env->ExceptionCheck()) {
+        env->DeleteLocalRef(chunk);
+        return 0;
+    }
+    env->DeleteLocalRef(chunk);
     return size * nmemb;
 }
 
@@ -122,18 +125,21 @@ static size_t curl_kmp_header_cb(char *ptr, size_t size, size_t nmemb, void *use
     jlong id = reinterpret_cast<jlong>(userdata);
     jsize len = static_cast<jsize>(size * nmemb);
     jbyteArray chunk = env->NewByteArray(len);
-    if (chunk) {
-        env->SetByteArrayRegion(chunk, 0, len, reinterpret_cast<const jbyte *>(ptr));
-        env->CallStaticVoidMethod(g_jni_class, g_on_header, id, chunk);
-        // See curl_kmp_write_cb: never let a pending exception leak into
-        // the next JNI call; abort the transfer instead.
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            env->DeleteLocalRef(chunk);
-            return 0;
-        }
-        env->DeleteLocalRef(chunk);
+    if (!chunk) {
+        return 0;
     }
+    env->SetByteArrayRegion(chunk, 0, len, reinterpret_cast<const jbyte *>(ptr));
+    if (env->ExceptionCheck()) {
+        env->DeleteLocalRef(chunk);
+        return 0;
+    }
+    env->CallStaticVoidMethod(g_jni_class, g_on_header, id, chunk);
+    // Preserve callback exceptions for the JVM and abort the transfer.
+    if (env->ExceptionCheck()) {
+        env->DeleteLocalRef(chunk);
+        return 0;
+    }
+    env->DeleteLocalRef(chunk);
     return size * nmemb;
 }
 
@@ -187,7 +193,13 @@ CURLJNI_FUNC(void) CURLJNI_NAME(easyCleanup)(JNIEnv *, jobject, jlong handle) {
 
 CURLJNI_FUNC(jint) CURLJNI_NAME(easySetUrl)(JNIEnv *env, jobject, jlong handle, jstring url) {
     CURL *easy = reinterpret_cast<CURL *>(handle);
+    if (!url) {
+        return static_cast<jint>(curl_easy_setopt(easy, CURLOPT_URL, nullptr));
+    }
     const char *cUrl = env->GetStringUTFChars(url, nullptr);
+    if (!cUrl) {
+        return static_cast<jint>(CURLE_OUT_OF_MEMORY);
+    }
     CURLcode rc = curl_easy_setopt(easy, CURLOPT_URL, cUrl);
     env->ReleaseStringUTFChars(url, cUrl);
     return static_cast<jint>(rc);
@@ -214,23 +226,21 @@ CURLJNI_FUNC(jint) CURLJNI_NAME(easySetHeaderFunction)(JNIEnv *, jobject, jlong 
 
 CURLJNI_FUNC(jint) CURLJNI_NAME(easySetPostFields)(JNIEnv *env, jobject, jlong handle, jbyteArray data) {
     CURL *easy = reinterpret_cast<CURL *>(handle);
-    {
-        std::lock_guard<std::mutex> lock(curl_kmp_jni_state_mutex());
-        CurlKmpHandleState &state = curl_kmp_jni_states()[easy];
-        if (data) {
-            jsize len = env->GetArrayLength(data);
-            state.postfields.assign(static_cast<size_t>(len), '\0');
-            if (len > 0) {
-                env->GetByteArrayRegion(data, 0, len,
-                                        reinterpret_cast<jbyte *>(&state.postfields[0]));
-            }
-        } else {
-            state.postfields.clear();
-        }
-    }
     std::lock_guard<std::mutex> lock(curl_kmp_jni_state_mutex());
     CurlKmpHandleState &state = curl_kmp_jni_states()[easy];
-    if (state.postfields.empty()) {
+    state.has_postfields = data != nullptr;
+    if (data) {
+        jsize len = env->GetArrayLength(data);
+        state.postfields.assign(static_cast<size_t>(len), '\0');
+        if (len > 0) {
+            env->GetByteArrayRegion(data, 0, len,
+                                    reinterpret_cast<jbyte *>(&state.postfields[0]));
+        }
+    } else {
+        state.postfields.clear();
+    }
+
+    if (!state.has_postfields) {
         // Reset the request method back to GET explicitly: curl keeps the
         // POST flag even when CURLOPT_POSTFIELDS is NULL.
         CURLcode rc = curl_easy_setopt(easy, CURLOPT_HTTPGET, 1L);
@@ -239,35 +249,54 @@ CURLJNI_FUNC(jint) CURLJNI_NAME(easySetPostFields)(JNIEnv *env, jobject, jlong h
         }
         return static_cast<jint>(curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE, 0L));
     }
+
+    // A non-null empty ByteArray is still a POST. std::string::data() is a
+    // stable non-null pointer in C++17 even when the string is empty.
     CURLcode rc = curl_easy_setopt(easy, CURLOPT_POSTFIELDS, state.postfields.data());
     if (rc != CURLE_OK) {
         return static_cast<jint>(rc);
     }
-    return static_cast<jint>(curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE,
-                                              static_cast<long>(state.postfields.size())));
+    rc = curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE,
+                          static_cast<long>(state.postfields.size()));
+    return static_cast<jint>(rc);
 }
 
 CURLJNI_FUNC(jint) CURLJNI_NAME(easySetHttpHeaders)(JNIEnv *env, jobject, jlong handle, jobjectArray headers) {
     CURL *easy = reinterpret_cast<CURL *>(handle);
-    {
-        std::lock_guard<std::mutex> lock(curl_kmp_jni_state_mutex());
-        CurlKmpHandleState &state = curl_kmp_jni_states()[easy];
-        if (state.headers) {
-            curl_slist_free_all(state.headers);
-            state.headers = nullptr;
-        }
-        if (headers) {
-            jsize count = env->GetArrayLength(headers);
-            for (jsize i = 0; i < count; i++) {
-                jstring jh = static_cast<jstring>(env->GetObjectArrayElement(headers, i));
-                const char *cHeader = env->GetStringUTFChars(jh, nullptr);
-                state.headers = curl_slist_append(state.headers, cHeader);
-                env->ReleaseStringUTFChars(jh, cHeader);
-                env->DeleteLocalRef(jh);
+    // Build the new list before replacing the handle's current list so an
+    // allocation failure leaves the existing handle state intact.
+    struct curl_slist *new_headers = nullptr;
+    if (headers) {
+        jsize count = env->GetArrayLength(headers);
+        for (jsize i = 0; i < count; i++) {
+            jstring jh = static_cast<jstring>(env->GetObjectArrayElement(headers, i));
+            if (!jh) {
+                curl_slist_free_all(new_headers);
+                return static_cast<jint>(CURLE_OUT_OF_MEMORY);
             }
+            const char *cHeader = env->GetStringUTFChars(jh, nullptr);
+            if (!cHeader) {
+                env->DeleteLocalRef(jh);
+                curl_slist_free_all(new_headers);
+                return static_cast<jint>(CURLE_OUT_OF_MEMORY);
+            }
+            struct curl_slist *appended = curl_slist_append(new_headers, cHeader);
+            env->ReleaseStringUTFChars(jh, cHeader);
+            env->DeleteLocalRef(jh);
+            if (!appended) {
+                curl_slist_free_all(new_headers);
+                return static_cast<jint>(CURLE_OUT_OF_MEMORY);
+            }
+            new_headers = appended;
         }
-        return static_cast<jint>(curl_easy_setopt(easy, CURLOPT_HTTPHEADER, state.headers));
     }
+    std::lock_guard<std::mutex> lock(curl_kmp_jni_state_mutex());
+    CurlKmpHandleState &state = curl_kmp_jni_states()[easy];
+    if (state.headers) {
+        curl_slist_free_all(state.headers);
+    }
+    state.headers = new_headers;
+    return static_cast<jint>(curl_easy_setopt(easy, CURLOPT_HTTPHEADER, state.headers));
 }
 
 CURLJNI_FUNC(jint) CURLJNI_NAME(easySetFollowLocation)(JNIEnv *, jobject, jlong handle, jboolean follow) {

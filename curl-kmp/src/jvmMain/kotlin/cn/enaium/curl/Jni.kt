@@ -74,7 +74,7 @@ internal object Jni {
 
     external fun easyInit(): Long
     external fun easyCleanup(handle: Long)
-    external fun easySetUrl(handle: Long, url: String): Int
+    external fun easySetUrl(handle: Long, url: String?): Int
     external fun easySetWriteFunction(handle: Long): Int
     external fun easySetHeaderFunction(handle: Long): Int
     external fun easySetPostFields(handle: Long, data: ByteArray?): Int

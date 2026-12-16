@@ -44,6 +44,7 @@
 
 #define _GNU_SOURCE 1
 #include <errno.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -56,7 +57,7 @@
 
 /*
  * The __isoc23_* functions are glibc 2.38+ C23-semantics versions of strtol
- * & friends. SDL compiled against a modern glibc references them because
+ * & friends. libcurl compiled against a modern glibc references them because
  * glibc redirects the calls at the asm-name level when _GNU_SOURCE is
  * defined, but the Kotlin/Native bundled sysroot (glibc 2.19) does not
  * provide them.
@@ -67,89 +68,89 @@
  * straight back into __isoc23_strtol, recursing forever. Instead, call the
  * real libc symbols through explicit asm labels below.
  */
-extern long int __sdl_glibc_strtol(const char *nptr, char **endptr, int base) __asm__("strtol");
-extern unsigned long int __sdl_glibc_strtoul(const char *nptr, char **endptr, int base) __asm__("strtoul");
-extern long long int __sdl_glibc_strtoll(const char *nptr, char **endptr, int base) __asm__("strtoll");
-extern unsigned long long int __sdl_glibc_strtoull(const char *nptr, char **endptr, int base) __asm__("strtoull");
-extern float __sdl_glibc_strtof(const char *nptr, char **endptr) __asm__("strtof");
-extern double __sdl_glibc_strtod(const char *nptr, char **endptr) __asm__("strtod");
-extern long double __sdl_glibc_strtold(const char *nptr, char **endptr) __asm__("strtold");
-extern int __sdl_glibc_vfscanf(FILE *stream, const char *format, va_list ap) __asm__("vfscanf");
-extern int __sdl_glibc_vsscanf(const char *s, const char *format, va_list ap) __asm__("vsscanf");
-extern long int __sdl_glibc_wcstol(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstol");
-extern unsigned long int __sdl_glibc_wcstoul(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoul");
-extern long long int __sdl_glibc_wcstoll(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoll");
-extern unsigned long long int __sdl_glibc_wcstoull(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoull");
+extern long int __curl_kmp_glibc_strtol(const char *nptr, char **endptr, int base) __asm__("strtol");
+extern unsigned long int __curl_kmp_glibc_strtoul(const char *nptr, char **endptr, int base) __asm__("strtoul");
+extern long long int __curl_kmp_glibc_strtoll(const char *nptr, char **endptr, int base) __asm__("strtoll");
+extern unsigned long long int __curl_kmp_glibc_strtoull(const char *nptr, char **endptr, int base) __asm__("strtoull");
+extern float __curl_kmp_glibc_strtof(const char *nptr, char **endptr) __asm__("strtof");
+extern double __curl_kmp_glibc_strtod(const char *nptr, char **endptr) __asm__("strtod");
+extern long double __curl_kmp_glibc_strtold(const char *nptr, char **endptr) __asm__("strtold");
+extern int __curl_kmp_glibc_vfscanf(FILE *stream, const char *format, va_list ap) __asm__("vfscanf");
+extern int __curl_kmp_glibc_vsscanf(const char *s, const char *format, va_list ap) __asm__("vsscanf");
+extern long int __curl_kmp_glibc_wcstol(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstol");
+extern unsigned long int __curl_kmp_glibc_wcstoul(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoul");
+extern long long int __curl_kmp_glibc_wcstoll(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoll");
+extern unsigned long long int __curl_kmp_glibc_wcstoull(const wchar_t *nptr, wchar_t **endptr, int base) __asm__("wcstoull");
 
 long int __isoc23_strtol(const char *nptr, char **endptr, int base)
 {
-    return __sdl_glibc_strtol(nptr, endptr, base);
+    return __curl_kmp_glibc_strtol(nptr, endptr, base);
 }
 unsigned long int __isoc23_strtoul(const char *nptr, char **endptr, int base)
 {
-    return __sdl_glibc_strtoul(nptr, endptr, base);
+    return __curl_kmp_glibc_strtoul(nptr, endptr, base);
 }
 long long int __isoc23_strtoll(const char *nptr, char **endptr, int base)
 {
-    return __sdl_glibc_strtoll(nptr, endptr, base);
+    return __curl_kmp_glibc_strtoll(nptr, endptr, base);
 }
 unsigned long long int __isoc23_strtoull(const char *nptr, char **endptr, int base)
 {
-    return __sdl_glibc_strtoull(nptr, endptr, base);
+    return __curl_kmp_glibc_strtoull(nptr, endptr, base);
 }
 float __isoc23_strtof(const char *nptr, char **endptr)
 {
-    return __sdl_glibc_strtof(nptr, endptr);
+    return __curl_kmp_glibc_strtof(nptr, endptr);
 }
 double __isoc23_strtod(const char *nptr, char **endptr)
 {
-    return __sdl_glibc_strtod(nptr, endptr);
+    return __curl_kmp_glibc_strtod(nptr, endptr);
 }
 long double __isoc23_strtold(const char *nptr, char **endptr)
 {
-    return __sdl_glibc_strtold(nptr, endptr);
+    return __curl_kmp_glibc_strtold(nptr, endptr);
 }
 int __isoc23_fscanf(FILE *stream, const char *format, ...)
 {
     va_list ap;
     int result;
     va_start(ap, format);
-    result = __sdl_glibc_vfscanf(stream, format, ap);
+    result = __curl_kmp_glibc_vfscanf(stream, format, ap);
     va_end(ap);
     return result;
 }
 int __isoc23_vfscanf(FILE *stream, const char *format, va_list ap)
 {
-    return __sdl_glibc_vfscanf(stream, format, ap);
+    return __curl_kmp_glibc_vfscanf(stream, format, ap);
 }
 int __isoc23_sscanf(const char *s, const char *format, ...)
 {
     va_list ap;
     int result;
     va_start(ap, format);
-    result = __sdl_glibc_vsscanf(s, format, ap);
+    result = __curl_kmp_glibc_vsscanf(s, format, ap);
     va_end(ap);
     return result;
 }
 int __isoc23_vsscanf(const char *s, const char *format, va_list ap)
 {
-    return __sdl_glibc_vsscanf(s, format, ap);
+    return __curl_kmp_glibc_vsscanf(s, format, ap);
 }
 long int __isoc23_wcstol(const wchar_t *nptr, wchar_t **endptr, int base)
 {
-    return __sdl_glibc_wcstol(nptr, endptr, base);
+    return __curl_kmp_glibc_wcstol(nptr, endptr, base);
 }
 unsigned long int __isoc23_wcstoul(const wchar_t *nptr, wchar_t **endptr, int base)
 {
-    return __sdl_glibc_wcstoul(nptr, endptr, base);
+    return __curl_kmp_glibc_wcstoul(nptr, endptr, base);
 }
 long long int __isoc23_wcstoll(const wchar_t *nptr, wchar_t **endptr, int base)
 {
-    return __sdl_glibc_wcstoll(nptr, endptr, base);
+    return __curl_kmp_glibc_wcstoll(nptr, endptr, base);
 }
 unsigned long long int __isoc23_wcstoull(const wchar_t *nptr, wchar_t **endptr, int base)
 {
-    return __sdl_glibc_wcstoull(nptr, endptr, base);
+    return __curl_kmp_glibc_wcstoull(nptr, endptr, base);
 }
 
 /* BSD-style strlcpy/strlcat (glibc >= 2.38 provides them; older glibc and
@@ -201,8 +202,8 @@ size_t wcslcat(wchar_t *dst, const wchar_t *src, size_t size)
 }
 
 /* posix_spawn_file_actions_addchdir_np was added to glibc in 2.29. On older
- * glibc (e.g. the Kotlin/Native bundled sysroot) SDL's process API simply
- * cannot honor a working directory; report ENOSYS so SDL degrades like the
+ * glibc (e.g. the Kotlin/Native bundled sysroot) libcurl's process API simply
+ * cannot honor a working directory; report ENOSYS so libcurl degrades like the
  * !HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR path (the stub is only pulled
  * from the archive where the real symbol does not exist). */
 int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *actions, const char *path)
@@ -227,20 +228,40 @@ int memfd_create(const char *name, unsigned int flags)
  * _FILE_OFFSET_BITS=64 (which curl's CMake build defines), so a call to
  * fcntl() from inside the wrapper would be redirected straight back into
  * fcntl64, recursing forever. Call the real libc symbol through an explicit
- * asm label instead, like the __isoc23_* wrappers above. The variadic
- * argument is forwarded as a pointer-sized value, which covers every usage
- * curl makes (F_SETFL/F_GETFL with an int, F_SETLK with a struct pointer).
+ * asm label instead, like the __isoc23_* wrappers above.
+ *
+ * curl uses integer arguments for F_SETFD/F_SETFL/F_DUPFD(_CLOEXEC), and no
+ * third argument for F_GETFD/F_GETFL. Forward those with their real vararg
+ * types; using va_arg(void *) for an integer argument is undefined behavior.
  */
-extern int __curl_glibc_fcntl(int fd, int cmd, ...) __asm__("fcntl");
+extern int __curl_kmp_glibc_fcntl(int fd, int cmd, ...) __asm__("fcntl");
 
 int fcntl64(int fd, int cmd, ...)
 {
     va_list ap;
-    void *arg;
-    va_start(ap, cmd);
-    arg = va_arg(ap, void *);
-    va_end(ap);
-    return __curl_glibc_fcntl(fd, cmd, arg);
+    int int_arg;
+    void *ptr_arg;
+
+    switch(cmd) {
+    case F_GETFD:
+    case F_GETFL:
+        return __curl_kmp_glibc_fcntl(fd, cmd);
+    case F_SETFD:
+    case F_SETFL:
+    case F_DUPFD:
+#ifdef F_DUPFD_CLOEXEC
+    case F_DUPFD_CLOEXEC:
+#endif
+        va_start(ap, cmd);
+        int_arg = va_arg(ap, int);
+        va_end(ap);
+        return __curl_kmp_glibc_fcntl(fd, cmd, int_arg);
+    default:
+        va_start(ap, cmd);
+        ptr_arg = va_arg(ap, void *);
+        va_end(ap);
+        return __curl_kmp_glibc_fcntl(fd, cmd, ptr_arg);
+    }
 }
 
 /*

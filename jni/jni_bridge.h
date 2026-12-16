@@ -55,6 +55,7 @@ JNIEnv *curl_kmp_jni_get_env();
 
 struct CurlKmpHandleState {
     std::string postfields; // owned copy: CURLOPT_POSTFIELDS only references
+    bool has_postfields = false; // distinguishes null (GET) from empty (POST)
     struct curl_slist *headers = nullptr;
 };
 
